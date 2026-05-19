@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GestiónPro — Clientes y Proyectos</title>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root{--bg:#0f1117;--surface:#181b24;--border:#2a3142;--text:#e8ecf4;--muted:#8b95a8;--primary:#5b8def;--danger:#e85d5d}
+    *{box-sizing:border-box;margin:0}body{font-family:"DM Sans",system-ui,sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
+    .app{display:flex;min-height:100vh}.sidebar{width:220px;background:var(--surface);border-right:1px solid var(--border);padding:1.25rem}
+    .brand{margin-bottom:1.25rem;padding-bottom:1rem;border-bottom:1px solid var(--border)}.brand strong{display:block}.brand small{color:var(--muted);font-size:.75rem}
+    .nav-btn{display:block;width:100%;text-align:left;padding:.55rem .75rem;margin:.2rem 0;border:none;border-radius:8px;background:transparent;color:var(--muted);font:inherit;cursor:pointer;font-weight:500}
+    .nav-btn:hover{background:#1f2430;color:var(--text)}.nav-btn.active{background:rgba(91,141,239,.15);color:var(--primary)}
+    main{flex:1;padding:1.75rem;overflow:auto}.page-header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:1.25rem;gap:1rem}
+    h1{font-size:1.6rem}h2{font-size:1.1rem;margin-bottom:.75rem}.muted{color:var(--muted)}.card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:1rem;margin-bottom:1rem}
+    .stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.75rem;margin-bottom:1.25rem}
+    .stat{padding:1rem;border:1px solid var(--border);border-radius:10px;background:var(--surface);cursor:pointer}.stat:hover{border-color:var(--primary)}
+    .stat b{font-size:1.75rem;display:block;margin-top:.25rem}
+    table{width:100%;border-collapse:collapse}th,td{padding:.65rem;text-align:left;border-bottom:1px solid var(--border)}th{color:var(--muted);font-size:.7rem;text-transform:uppercase}
+    .btn{border:1px solid var(--border);background:#1f2430;color:var(--text);padding:.45rem .85rem;border-radius:8px;cursor:pointer;font:inherit;font-weight:500}
+    .btn-primary{background:var(--primary);border-color:var(--primary);color:#fff}.btn-sm{padding:.3rem .55rem;font-size:.8rem}.btn-danger{color:var(--danger);border-color:rgba(232,93,93,.4)}
+    .badge{display:inline-block;padding:.15rem .5rem;border-radius:999px;font-size:.7rem;font-weight:600}
+    .badge-planificado{background:#334155;color:#94a3b8}.badge-en_progreso{background:rgba(91,141,239,.2);color:#5b8def}
+    .badge-completado{background:rgba(45,212,191,.15);color:#2dd4bf}.badge-cancelado{background:rgba(232,93,93,.15);color:#e85d5d}
+    .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;z-index:50;padding:1rem}
+    .modal{background:var(--surface);border:1px solid var(--border);border-radius:10px;width:100%;max-width:420px;max-height:90vh;overflow:auto}
+    .modal header{display:flex;justify-content:space-between;padding:1rem;border-bottom:1px solid var(--border)}.modal form{padding:1rem;display:flex;flex-direction:column;gap:.75rem}
+    label{display:flex;flex-direction:column;gap:.3rem;font-size:.85rem;color:var(--muted)}
+    input,select,textarea{background:#0f1117;border:1px solid var(--border);border-radius:8px;padding:.45rem .65rem;color:var(--text);font:inherit}
+    .form-actions{display:flex;justify-content:flex-end;gap:.5rem;margin-top:.5rem}.actions{text-align:right;white-space:nowrap}
+    .hidden{display:none!important}.proyecto-card h3{margin-bottom:.25rem}.asig{margin-top:.75rem;padding-top:.75rem;border-top:1px solid var(--border);font-size:.9rem}
+    .asig li{padding:.25rem 0;list-style:none}.link{background:none;border:none;color:var(--primary);cursor:pointer;font-size:.8rem;margin-left:.5rem}
+    .link.danger{color:var(--danger)}select.filter{min-width:200px;margin-bottom:1rem}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand"><strong>◆ GestiónPro</strong><small>Clientes · Proyectos · Contratistas</small></div>
+      <button class="nav-btn active" data-view="dashboard">Panel</button>
+      <button class="nav-btn" data-view="clientes">Clientes</button>
+      <button class="nav-btn" data-view="proyectos">Proyectos</button>
+      <button class="nav-btn" data-view="contratistas">Contratistas</button>
+    </aside>
+    <main id="main"></main>
+  </div>
+  <div id="modal-root"></div>
+  <script>
+    const KEY = "gestionpro_data";
+    const ESTADOS = { planificado: "Planificado", en_progreso: "En progreso", completado: "Completado", cancelado: "Cancelado" };
+
+    function load() {
+      const raw = localStorage.getItem(KEY);
+      if (raw) return JSON.parse(raw);
+      const data = {
+        clientes: [
+          { id: 1, nombre: "María García", email: "maria@acme.com", telefono: "+34 600 111 222", empresa: "Acme Corp" },
+          { id: 2, nombre: "Carlos López", email: "carlos@innova.es", telefono: "+34 600 333 444", empresa: "Innova SL" },
+        ],
+        contratistas: [
+          { id: 1, nombre: "Ana Ruiz", especialidad: "Diseño UX", email: "ana@freelance.com" },
+          { id: 2, nombre: "Pedro Sánchez", especialidad: "Backend", empresa: "DevPro" },
+          { id: 3, nombre: "Laura Méndez", especialidad: "QA" },
+        ],
+        proyectos: [
+          { id: 1, cliente_id: 1, nombre: "Rediseño web corporativo", estado: "en_progreso", presupuesto: 45000, descripcion: "Nueva web responsive" },
+          { id: 2, cliente_id: 1, nombre: "App móvil inventario", estado: "planificado", presupuesto: 28000 },
+          { id: 3, cliente_id: 2, nombre: "Migración a la nube", estado: "completado", presupuesto: 62000 },
+        ],
+        asignaciones: [
+          { id: 1, proyecto_id: 1, contratista_id: 1, rol: "Lead UX" },
+          { id: 2, proyecto_id: 1, contratista_id: 2, rol: "Backend" },
+          { id: 3, proyecto_id: 3, contratista_id: 2, rol: "Arquitecto" },
+        ],
+        nextId: { clientes: 3, contratistas: 4, proyectos: 4, asignaciones: 4 },
+      };
+      save(data);
+      return data;
+    }
+    function save(d) { localStorage.setItem(KEY, JSON.stringify(d)); }
+    let db = load();
+    let view = "dashboard";
+
+    function $(s, el = document) { return el.querySelector(s); }
+    function esc(s) { return String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;"); }
+    function money(n) { return n == null ? "—" : new Intl.NumberFormat("es-MX",{style:"currency",currency:"MXN"}).format(n); }
+    function cliente(id) { return db.clientes.find(c => c.id === id); }
+    function contratista(id) { return db.contratistas.find(c => c.id === id); }
+
+    function confirmDelete(nombre, onConfirm, warning) {
+      const root = $("#modal-root");
+      root.innerHTML = `<motion class="modal-bg"><div class="modal"><header><h2>Confirmar eliminación</h2><button class="btn btn-sm" id="m-close">×</button></header>
+        <div style="padding:1rem">
+          <p style="line-height:1.6;margin-bottom:.5rem">¿Estás seguro que deseas eliminar el registro <strong>${esc(nombre)}</strong>?</p>
+          ${warning ? `<p class="muted" style="font-size:.875rem;margin-bottom:1rem">${esc(warning)}</p>` : ""}
+          <div class="form-actions">
+            <button type="button" class="btn" id="m-cancel">Cancelar</button>
+            <button type="button" class="btn btn-danger" id="m-confirm">Eliminar</button>
+          </div>
+        </div></div></div>`;
+      const close = () => { root.innerHTML = ""; };
+      $("#m-close").onclick = $("#m-cancel").onclick = close;
+      $(".modal-bg").onclick = e => { if (e.target.classList.contains("modal-bg")) close(); };
+      $("#m-confirm").onclick = () => { onConfirm(); close(); };
+    }
+
+    function modal(title, fields, values, onSave) {
+      const root = $("#modal-root");
+      root.innerHTML = `<div class="modal-bg"><div class="modal"><header><h2>${esc(title)}</h2><button class="btn btn-sm" id="m-close">×</button></header>
+        <form id="m-form">${fields.map(f => `<label>${esc(f.label)}${f.required?" *":""}
+          ${f.type==="textarea"?`<textarea name="${f.name}" ${f.required?"required":""}>${esc(values[f.name]??"")}</textarea>`
+          :f.type==="select"?`<select name="${f.name}" ${f.required?"required":""}>${f.options.map(o=>`<option value="${esc(o.value)}" ${String(values[f.name]??"")===String(o.value)?"selected":""}>${esc(o.label)}</option>`).join("")}</select>`
+          :`<input name="${f.name}" type="${f.type||"text"}" value="${esc(values[f.name]??"")}" ${f.required?"required":""}/>`}
+        </label>`).join("")}
+        <div class="form-actions"><button type="button" class="btn" id="m-cancel">Cancelar</button><button type="submit" class="btn btn-primary">Guardar</button></div></form></div></div>`;
+      $("#m-close").onclick = $("#m-cancel").onclick = () => root.innerHTML = "";
+      $(".modal-bg").onclick = e => { if (e.target.classList.contains("modal-bg")) root.innerHTML = ""; };
+      $("#m-form").onsubmit = e => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const v = {}; fields.forEach(f => v[f.name] = fd.get(f.name));
+        onSave(v); root.innerHTML = "";
+      };
+    }
+
+    function renderDashboard() {
+      const por = {};
+      Object.keys(ESTADOS).forEach(e => por[e] = 0);
+      db.proyectos.forEach(p => por[p.estado] = (por[p.estado]||0)+1);
+      return `<header class="page-header"><div><h1>Panel de control</h1><p class="muted">Resumen de clientes, proyectos y contratistas</p></div></header>
+        <div class="stat-grid">
+          <div class="stat" data-go="clientes"><span class="muted">Clientes</span><b>${db.clientes.length}</b></div>
+          <div class="stat" data-go="proyectos"><span class="muted">Proyectos</span><b>${db.proyectos.length}</b></div>
+          <div class="stat" data-go="contratistas"><span class="muted">Contratistas</span><b>${db.contratistas.length}</b></div>
+        </div>
+        <section class="card"><h2>Proyectos por estado</h2>${Object.entries(ESTADOS).map(([k,l])=>`<p style="margin:.4rem 0"><span class="badge badge-${k}">${l}</span> <strong>${por[k]}</strong></p>`).join("")}</section>`;
+    }
+
+    function renderClientes() {
+      return `<header class="page-header"><div><h1>Clientes</h1><p class="muted">Administra tu cartera</p></div>
+        <button class="btn btn-primary" id="add-cliente">+ Nuevo cliente</button></header>
+        <div class="card table-wrap"><table><thead><tr><th>Nombre</th><th>Empresa</th><th>Email</th><th>Teléfono</th><th></th></tr></thead><tbody>
+        ${db.clientes.map(c=>`<tr><td><strong>${esc(c.nombre)}</strong></td><td>${esc(c.empresa||"—")}</td><td>${esc(c.email||"—")}</td><td>${esc(c.telefono||"—")}</td>
+        <td class="actions"><button class="btn btn-sm edit-c" data-id="${c.id}">Editar</button> <button class="btn btn-sm btn-danger del-c" data-id="${c.id}">Eliminar</button></td></tr>`).join("")}
+        </tbody></table></div>`;
+    }
+
+    function renderContratistas() {
+      return `<header class="page-header"><div><h1>Contratistas</h1><p class="muted">Equipo externo</p></div>
+        <button class="btn btn-primary" id="add-contr">+ Nuevo contratista</button></header>
+        <div class="card"><table><thead><tr><th>Nombre</th><th>Especialidad</th><th>Empresa</th><th>Email</th><th></th></tr></thead><tbody>
+        ${db.contratistas.map(c=>`<tr><td><strong>${esc(c.nombre)}</strong></td><td>${esc(c.especialidad||"—")}</td><td>${esc(c.empresa||"—")}</td><td>${esc(c.email||"—")}</td>
+        <td class="actions"><button class="btn btn-sm edit-t" data-id="${c.id}">Editar</button> <button class="btn btn-sm btn-danger del-t" data-id="${c.id}">Eliminar</button></td></tr>`).join("")}
+        </tbody></table></div>`;
+    }
+
+    function renderProyectos() {
+      const filtro = window._filtroCliente || "";
+      const list = filtro ? db.proyectos.filter(p => p.cliente_id === +filtro) : db.proyectos;
+      return `<header class="page-header"><div><h1>Proyectos</h1><p class="muted">Listado de proyectos por cliente</p></div>
+        <button class="btn btn-primary" id="add-proy">+ Nuevo proyecto</button></header>
+        <label class="muted">Filtrar por cliente <select class="filter" id="filtro-c"><option value="">Todos</option>
+        ${db.clientes.map(c=>`<option value="${c.id}" ${filtro==c.id?"selected":""}>${esc(c.nombre)}</option>`).join("")}</select></label>
+        <div class="card table-wrap"><table><thead><tr>
+          <th>Proyecto</th><th>Cliente</th><th>Estado</th><th>Presupuesto</th><th>Inicio</th><th>Fin</th><th></th>
+        </tr></thead><tbody>
+        ${list.map(p=>{ const fd=s=>s?new Date(s+"T00:00:00").toLocaleDateString("es-MX"):"—"; return `<tr>
+          <td><strong>${esc(p.nombre)}</strong></td>
+          <td>${esc(cliente(p.cliente_id)?.nombre||"—")}</td>
+          <td><span class="badge badge-${p.estado}">${ESTADOS[p.estado]}</span></td>
+          <td>${money(p.presupuesto)}</td>
+          <td>${fd(p.fecha_inicio)}</td>
+          <td>${fd(p.fecha_fin)}</td>
+          <td class="actions">
+            <button class="btn btn-sm asig-p" data-id="${p.id}">Asignar</button>
+            <button class="btn btn-sm edit-p" data-id="${p.id}">Editar</button>
+            <button class="btn btn-sm btn-danger del-p" data-id="${p.id}">Eliminar</button>
+          </td></tr>`; }).join("")}
+        ${list.length===0?`<tr><td colspan="7" class="empty">No hay proyectos registrados</td></tr>`:""}
+        </tbody></table></div>`    }
+
+    function bind() {
+      document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.view === view));
+      $("#main").innerHTML = view === "dashboard" ? renderDashboard() : view === "clientes" ? renderClientes() : view === "contratistas" ? renderContratistas() : renderProyectos();
+
+      document.querySelectorAll("[data-go]").forEach(el => el.onclick = () => { view = el.dataset.go; bind(); });
+      document.querySelectorAll(".nav-btn").forEach(b => b.onclick = () => { view = b.dataset.view; bind(); });
+
+      const cf = [{name:"nombre",label:"Nombre",required:true},{name:"email",label:"Email",type:"email"},{name:"telefono",label:"Teléfono"},{name:"empresa",label:"Empresa"}];
+      $("#add-cliente")?.addEventListener("click", () => modal("Nuevo cliente", cf, {}, v => {
+        db.clientes.push({ id: db.nextId.clientes++, ...v }); save(db); bind();
+      }));
+      document.querySelectorAll(".edit-c").forEach(b => b.onclick = () => {
+        const c = db.clientes.find(x => x.id === +b.dataset.id);
+        modal("Editar cliente", cf, c, v => { Object.assign(c, v); save(db); bind(); });
+      });
+      document.querySelectorAll(".del-c").forEach(b => b.onclick = () => {
+        const c = db.clientes.find(x => x.id === +b.dataset.id);
+        if (!c) return;
+        confirmDelete(c.nombre, () => {
+          const id = c.id;
+          db.clientes = db.clientes.filter(x => x.id !== id);
+          const pids = db.proyectos.filter(p => p.cliente_id === id).map(p => p.id);
+          db.proyectos = db.proyectos.filter(p => p.cliente_id !== id);
+          db.asignaciones = db.asignaciones.filter(a => !pids.includes(a.proyecto_id));
+          save(db); bind();
+        }, "También se eliminarán todos los proyectos asociados a este cliente.");
+      });
+
+      const tf = [{name:"nombre",label:"Nombre",required:true},{name:"especialidad",label:"Especialidad"},{name:"empresa",label:"Empresa"},{name:"email",label:"Email",type:"email"}];
+      $("#add-contr")?.addEventListener("click", () => modal("Nuevo contratista", tf, {}, v => {
+        db.contratistas.push({ id: db.nextId.contratistas++, ...v }); save(db); bind();
+      }));
+      document.querySelectorAll(".edit-t").forEach(b => b.onclick = () => {
+        const t = db.contratistas.find(x => x.id === +b.dataset.id);
+        modal("Editar contratista", tf, t, v => { Object.assign(t, v); save(db); bind(); });
+      });
+      document.querySelectorAll(".del-t").forEach(b => b.onclick = () => {
+        const t = db.contratistas.find(x => x.id === +b.dataset.id);
+        if (!t) return;
+        confirmDelete(t.nombre, () => {
+          const id = t.id;
+          db.contratistas = db.contratistas.filter(c => c.id !== id);
+          db.asignaciones = db.asignaciones.filter(a => a.contratista_id !== id);
+          save(db); bind();
+        });
+      });
+
+      $("#filtro-c")?.addEventListener("change", e => { window._filtroCliente = e.target.value; bind(); });
+      const pf = [
+        { name: "cliente_id", label: "Cliente", type: "select", required: true, options: db.clientes.map(c => ({ value: c.id, label: c.nombre })) },
+        { name: "nombre", label: "Nombre", required: true },
+        { name: "descripcion", label: "Descripción", type: "textarea" },
+        { name: "estado", label: "Estado", type: "select", options: Object.entries(ESTADOS).map(([v,l])=>({value:v,label:l})) },
+        { name: "presupuesto", label: "Presupuesto (MXN)", type: "number" },
+      ];
+      $("#add-proy")?.addEventListener("click", () => modal("Nuevo proyecto", pf, { estado: "planificado", cliente_id: window._filtroCliente || db.clientes[0]?.id }, v => {
+        db.proyectos.push({ id: db.nextId.proyectos++, cliente_id: +v.cliente_id, nombre: v.nombre, descripcion: v.descripcion, estado: v.estado, presupuesto: v.presupuesto ? +v.presupuesto : null });
+        save(db); bind();
+      }));
+      document.querySelectorAll(".edit-p").forEach(b => b.onclick = () => {
+        const p = db.proyectos.find(x => x.id === +b.dataset.id);
+        modal("Editar proyecto", pf, p, v => { Object.assign(p, { ...v, cliente_id: +v.cliente_id, presupuesto: v.presupuesto ? +v.presupuesto : null }); save(db); bind(); });
+      });
+      document.querySelectorAll(".del-p").forEach(b => b.onclick = () => {
+        const p = db.proyectos.find(x => x.id === +b.dataset.id);
+        if (!p) return;
+        confirmDelete(p.nombre, () => {
+          const id = p.id;
+          db.proyectos = db.proyectos.filter(x => x.id !== id);
+          db.asignaciones = db.asignaciones.filter(a => a.proyecto_id !== id);
+          save(db); bind();
+        });
+      });
+      document.querySelectorAll(".asig-p").forEach(b => b.onclick = () => {
+        const pid = +b.dataset.id;
+        const used = db.asignaciones.filter(a => a.proyecto_id === pid).map(a => a.contratista_id);
+        const opts = db.contratistas.filter(t => !used.includes(t.id)).map(t => ({ value: t.id, label: t.nombre }));
+        if (!opts.length) return alert("No hay contratistas disponibles");
+        modal("Asignar contratista", [
+          { name: "contratista_id", label: "Contratista", type: "select", required: true, options: opts },
+          { name: "rol", label: "Rol" },
+        ], {}, v => {
+          db.asignaciones.push({ id: db.nextId.asignaciones++, proyecto_id: pid, contratista_id: +v.contratista_id, rol: v.rol });
+          save(db); bind();
+        });
+      });
+      document.querySelectorAll(".quitar-a").forEach(b => b.onclick = () => {
+        const a = db.asignaciones.find(x => x.id === +b.dataset.aid);
+        if (!a) return;
+        const p = db.proyectos.find(x => x.id === a.proyecto_id);
+        const t = contratista(a.contratista_id);
+        const nombre = `${t?.nombre || "Contratista"} (asignación en «${p?.nombre || "proyecto"}»)`;
+        confirmDelete(nombre, () => {
+          db.asignaciones = db.asignaciones.filter(x => x.id !== a.id);
+          save(db); bind();
+        }, "Se quitará al contratista de este proyecto, sin eliminar su ficha.");
+      });
+    }
+    bind();
+  </script>
+</body>
+</html>
